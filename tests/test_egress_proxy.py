@@ -51,6 +51,9 @@ def test_private_and_special_addresses_are_refused_even_for_a_listed_name():
     v6 = next(line for line in CONF.splitlines() if line.startswith("acl private_v6"))
     for net in ("::1/128", "fc00::/7", "fe80::/10"):
         assert net in v6, net
+    # Squid stores every IPv4 address as an IPv4-mapped one, so this range would refuse all IPv4 destinations.
+    learn_v6 = next(line for line in LEARN.splitlines() if line.startswith("acl private_v6"))
+    assert "::ffff:" not in v6 and "::ffff:" not in learn_v6
 
 
 def test_it_is_not_a_cache_and_exposes_no_management_port():
@@ -66,6 +69,14 @@ def test_the_image_ships_the_strict_config_and_never_the_learn_config():
     assert "spike" not in dockerfile and "learn" not in dockerfile
     assert re.search(r"^USER proxy$", dockerfile, re.MULTILINE)
     assert "HEALTHCHECK" in dockerfile
+
+
+def test_the_healthcheck_never_signals_squid_which_runs_as_pid_1():
+    dockerfile = (PROXY / "Dockerfile").read_text(encoding="utf-8")
+    check = next(line for line in dockerfile.splitlines() if line.strip().startswith("CMD ["))
+    assert "squid" not in check and "/dev/tcp/127.0.0.1/3128" in check
+    script = (PROXY / "entrypoint.sh").read_text(encoding="utf-8")
+    assert "exec squid" in script  # PID 1: `squid -k ...` cannot work, whichever form the check takes
 
 
 def test_the_entrypoint_refuses_to_start_without_an_allowlist():

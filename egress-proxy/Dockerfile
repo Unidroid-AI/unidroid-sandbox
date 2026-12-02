@@ -27,6 +27,10 @@ COPY --chmod=755 entrypoint.sh /entrypoint.sh
 # Squid and the entrypoint run unprivileged; the validator also drops every capability and mounts / read-only.
 USER proxy
 EXPOSE 3128
-HEALTHCHECK --interval=2s --timeout=5s --start-period=2s --retries=30 \
-    CMD squid -k check -f /etc/squid/squid.conf || exit 1
+# Healthy once Squid accepts a TCP connection. Not `squid -k check`: the entrypoint execs Squid as PID 1, and Squid
+# refuses to signal PID 1 ("Bad PID file ... unreasonably small PID value: 1"), so that check can never pass. A bare
+# connect sends no request, so it adds nothing to the access log the validator reads. (The ICMP pinger's "Unable to open
+# any ICMP sockets" line in the log is expected with --cap-drop ALL and harmless: Squid does not use ICMP here.)
+HEALTHCHECK --interval=2s --timeout=5s --start-period=3s --retries=5 \
+    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3128"]
 ENTRYPOINT ["/entrypoint.sh"]
