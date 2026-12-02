@@ -46,6 +46,8 @@ STATUS=$?
 echo
 echo "=== sandbox exit ${STATUS}; hosts the run asked the proxy for ==="
 docker logs "${PROXY}" 2>&1 | awk '/ CONNECT /{print $NF}' | sort | uniq -c | sort -rn
+echo "=== plain-HTTP GET/HEAD the run made (the real proxy allows these to listed hosts, on port 80) ==="
+docker logs "${PROXY}" 2>&1 | awk '/ (GET|HEAD) http:\/\//{print $NF}' | sort | uniq -c | sort -rn
 echo "=== refused (private addresses, IP literals, other ports) ==="
 docker logs "${PROXY}" 2>&1 | awk '/TCP_DENIED/{print $NF}' | sort -u
 exit "${STATUS}"

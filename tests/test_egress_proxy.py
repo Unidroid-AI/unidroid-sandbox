@@ -30,18 +30,28 @@ def rules(text: str, directive: str) -> list[str]:
 def test_every_request_that_matches_no_allow_is_refused():
     access = rules(CONF, "http_access")
     assert access[-1] == "http_access deny all"
-    assert [r for r in access if r.startswith("http_access allow")] == ["http_access allow allowed_hosts"]
+    assert [r for r in access if r.startswith("http_access allow")] == [
+        "http_access allow connect_method https_port allowed_hosts",
+        "http_access allow read_method plain_http_port allowed_hosts",
+    ]
 
 
-def test_only_connect_to_port_443_to_listed_names_can_reach_the_allow():
+def test_only_two_request_shapes_to_listed_names_can_reach_an_allow():
+    """CONNECT on 443 and GET/HEAD on 80, both to a listed name, after every name/address refusal."""
     access = rules(CONF, "http_access")
-    allow = access.index("http_access allow allowed_hosts")
-    before = access[:allow]
-    for must in ("http_access deny !connect_method", "http_access deny !https_port", "http_access deny !allowed_hosts",
-                 "http_access deny ip_literal", "http_access deny private_v4", "http_access deny private_v6"):
+    first_allow = next(i for i, r in enumerate(access) if r.startswith("http_access allow"))
+    before = access[:first_allow]
+    for must in ("http_access deny !allowed_hosts", "http_access deny ip_literal", "http_access deny private_v4",
+                 "http_access deny private_v6"):
         assert must in before, must
     assert 'acl allowed_hosts dstdomain "/etc/egress/allowed.txt"' in CONF
     assert "acl https_port port 443" in CONF and "acl connect_method method CONNECT" in CONF
+    assert "acl plain_http_port port 80" in CONF and "acl read_method method GET HEAD" in CONF
+
+
+def test_plain_http_never_allows_a_method_that_carries_a_body():
+    methods = [line for line in CONF.splitlines() if line.startswith("acl read_method")]
+    assert methods == ["acl read_method method GET HEAD"]
 
 
 def test_private_and_special_addresses_are_refused_even_for_a_listed_name():
@@ -88,7 +98,8 @@ def test_the_entrypoint_refuses_to_start_without_an_allowlist():
 def test_learn_mode_is_marked_and_keeps_the_private_address_rules():
     assert "LEARN MODE" in LEARN and "Never ship" in LEARN
     for rule in ("http_access deny private_v4", "http_access deny private_v6", "http_access deny ip_literal",
-                 "http_access deny !https_port"):
+                 "http_access allow connect_method https_port", "http_access allow read_method plain_http_port",
+                 "http_access deny all"):
         assert rule in LEARN
 
 
@@ -143,16 +154,25 @@ class TestProxyInDocker:
         assert through_proxy(proxy, "https://example.com/").stdout == "200"
         assert through_proxy(proxy, "https://www.iana.org/").stdout in ("200", "301")
 
-    @pytest.mark.parametrize("url", [
-        "https://example.org/",  # a real host that is not listed
-        "https://1.1.1.1/",  # an IP literal
-        "https://169.254.169.254/latest/meta-data/",  # the cloud metadata address
-        "https://example.com:8443/",  # a listed host on another port
-        "http://example.com/",  # plain HTTP is not tunnelled
+    def test_plain_http_get_and_head_to_a_listed_host_work(self, proxy):
+        assert through_proxy(proxy, "http://example.com/").stdout == "200"
+        assert through_proxy(proxy, "-I", "http://example.com/").stdout == "200"
+
+    @pytest.mark.parametrize("curl_args", [
+        ("https://example.org/",),  # a real host that is not listed
+        ("https://1.1.1.1/",),  # an IP literal
+        ("https://169.254.169.254/latest/meta-data/",),  # the cloud metadata address
+        ("https://example.com:8443/",),  # a listed host on another port
+        ("http://example.org/",),  # plain HTTP to a host that is not listed
+        ("http://1.1.1.1/",),  # plain HTTP to an IP literal
+        ("http://169.254.169.254/latest/meta-data/",),  # plain HTTP to the metadata address
+        ("http://example.com:8080/",),  # plain HTTP to a listed host on another port
+        ("-X", "POST", "-d", "secret=1", "http://example.com/"),  # plain HTTP with a body
+        ("-X", "PUT", "-d", "secret=1", "http://example.com/"),
     ])
-    def test_everything_else_is_refused(self, proxy, url):
-        done = through_proxy(proxy, url)
-        assert done.stdout not in ("200", "301"), (url, done.stdout, done.stderr)
+    def test_everything_else_is_refused(self, proxy, curl_args):
+        done = through_proxy(proxy, *curl_args)
+        assert done.stdout not in ("200", "301"), (curl_args, done.stdout, done.stderr)
 
     def test_the_sandbox_network_has_no_other_way_out(self, proxy):
         direct = docker("run", "--rm", "--network", proxy, "curlimages/curl:8.10.1", "-sS", "--max-time", "8",
