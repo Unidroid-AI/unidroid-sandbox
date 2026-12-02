@@ -61,8 +61,9 @@ The build fails if the installed package reports a different protocol than the l
 challenge's brain image must have equal protocols, or the brain refuses `hello`. The backend checks this when a
 challenge is saved, and the validator checks again before a run.
 
-`ai.unidroid.sandbox.contract` is `2`: the entrypoint doesn't install brain-comm at start and the validator doesn't
-mount it. A `PROTOCOL_VERSION` change means a new sandbox digest, new brain images and new challenges.
+`ai.unidroid.sandbox.contract` is `2` for MuJoCo and `3` for Isaac Lab. In both, the entrypoint doesn't install
+brain-comm at start and the validator doesn't mount it. `3` adds that the sandbox may have HTTPS through the egress proxy
+(next section). A `PROTOCOL_VERSION` change means a new sandbox digest, new brain images and new challenges.
 
 `versions.lock` also holds `EVAL_REPO_COMMIT`, the commit whose dependencies are installed then removed. An empty value
 resolves to the default branch's head SHA before the build, so the `ai.unidroid.eval-deps.commit` label is always a real
@@ -70,6 +71,9 @@ commit (pin it for reproducible builds). The challenge's `eval_commit` still sel
 `6.1-3.0` uses the Isaac Sim 6.1.0 binary from `nvcr.io` (`NEEDS_NGC=1`), not the public pip wheel.
 
 ## Publish
+
+The egress proxy is published by `.github/workflows/publish-egress-proxy.yml` (by hand, or a tag such as
+`egress-proxy-v1.0.0`). The log ends with its digest.
 
 `.github/workflows/publish.yml` runs on a version tag (`v1.2.3`) or by hand. A manual run takes one sandbox, such as
 `mujoco/4.0.0`; empty builds all.
@@ -80,6 +84,34 @@ commit (pin it for reproducible builds). The challenge's `eval_commit` still sel
 ```
 ghcr.io/unidroid-ai/sandbox-isaaclab@sha256:<64 hex chars>
 ```
+
+## Network: none, or HTTPS to listed hosts through the egress proxy
+
+A sandbox has no network of its own. Isaac Sim and Isaac Lab still fetch some assets by URL (the default ground plane
+is a file on NVIDIA's asset server), so a validator can give a sandbox one narrow way out:
+
+```
+sandbox  --(private --internal network: no gateway, no DNS)-->  egress proxy  --CONNECT host:443-->  listed hosts
+```
+
+- The hosts come from the platform: admins maintain them on the admin page (Runtime, Sandbox egress) and every
+  validator reads the same list from `GET /v1/validator/egress`. Entries are exact host names; shared hosts such as
+  `cloudfront.net` or `amazonaws.com`, IP addresses and ports are refused when they are added.
+- The proxy is [`egress-proxy/`](egress-proxy): Squid, built and published by `publish-egress-proxy.yml` as
+  `ghcr.io/unidroid-ai/egress-proxy@sha256:<digest>`. A validator pins it with `sandbox.egress_proxy_image`
+  (`UNIDROID_SANDBOX_EGRESS_PROXY_IMAGE`). It tunnels `CONNECT` on port 443 to listed hosts and refuses everything else,
+  including IP literals and any host that resolves to a private address.
+- For each evaluation the validator writes the list into the job directory, starts a proxy and a private network, runs
+  the sandbox with `HTTPS_PROXY`/`https_proxy` (and `HTTP_PROXY`, `NO_PROXY`) pointing at it, and removes both
+  afterwards. The proxy's log goes into the job log; if the sandbox ends without a result and the proxy refused
+  something, the validator defers the job instead of failing the miner.
+- An empty list, an unreadable list or no `sandbox.egress_proxy_image` means `--network none`, as before. A validator
+  that sets `sandbox.network` to a network of its own keeps full control and the proxy is not used.
+- The tunnel is not inspected: the proxy checks the host named in `CONNECT`, not the SNI inside the TLS stream. List only
+  hosts you trust.
+
+`egress-proxy/spike/learn.sh` surveys which hosts a run contacts, using a permissive copy of the proxy on a development
+box. Use it to find the exact hosts to add on the admin page, and to check that the sandbox honours `HTTPS_PROXY`.
 
 ## Contract with the validator
 

@@ -1,7 +1,9 @@
 # Unidroid evaluation sandbox: Isaac Sim 6.1 binary + Isaac Lab 3.0 + isaac-eval's dependencies.
 #
 # It runs the private benchmark and no miner code (the miner's brain runs in a separate container). It starts with
-# no network, so everything it needs is in this image or in the read-only mounts the validator provides at run time:
+# no network of its own: at most HTTPS to hosts the platform allows, through a proxy the validator runs for it
+# (HTTPS_PROXY; see egress-proxy/). Everything else it needs is in this image or in the read-only mounts the
+# validator provides at run time:
 #
 #   /src/eval         isaac-eval at the commit the challenge pins               (run from here, never from this image)
 #   /src/task         the task package at the commit the challenge pins         (installed at start, offline)
@@ -62,7 +64,7 @@ LABEL org.opencontainers.image.source="https://github.com/Unidroid-AI/unidroid-s
       org.opencontainers.image.title="sandbox-isaaclab" \
       ai.unidroid.sandbox.engine="isaaclab" \
       ai.unidroid.sandbox.version="6.1-3.0" \
-      ai.unidroid.sandbox.contract="2" \
+      ai.unidroid.sandbox.contract="3" \
       ai.unidroid.brain-comm.commit="${BRAIN_COMM_COMMIT}" \
       ai.unidroid.brain-comm.protocol="${BRAIN_COMM_PROTOCOL}" \
       ai.unidroid.isaacsim.image="${BASE_IMAGE}" \

@@ -135,6 +135,14 @@ def test_a_good_run_writes_the_result_and_exits_zero(box):
     assert box.status() == {"stage": "eval", "code": 0, "exit_code": 0}
 
 
+def test_the_log_says_whether_the_sandbox_has_a_network(box):
+    assert "network: none" in box.run().stdout
+    done = box.run(HTTPS_PROXY="http://egress-proxy:3128")
+    assert done.returncode == 0, done.stderr
+    assert "network: HTTPS only, through http://egress-proxy:3128" in done.stdout
+    assert "network: none" not in done.stdout
+
+
 def test_the_evaluation_is_run_from_the_pinned_mount_with_the_benchmark_bundle(box):
     box.run()
     log = box.log.read_text()

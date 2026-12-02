@@ -45,6 +45,16 @@ echo "[sandbox] benchmark ${BENCHMARK_ID}, timeout ${EVAL_TIMEOUT}s"
 nvidia-smi > /dev/null 2>&1 || stop gpu 3 "no GPU is visible in the sandbox"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 
+# ---- 1b. Network: none, or HTTPS through the validator's egress proxy to the hosts the platform lists. Isaac Sim and
+#          Isaac Lab fetch some assets by URL (for example the default ground plane). These are the standard proxy
+#          variables; egress-proxy/spike/learn.sh shows which hosts a run really contacts. A host the proxy
+#          refuses shows up in its log, which the validator adds to the job log.
+if [ -n "${HTTPS_PROXY:-${https_proxy:-}}" ]; then
+    echo "[sandbox] network: HTTPS only, through ${HTTPS_PROXY:-${https_proxy}} (hosts the platform allows)"
+else
+    echo "[sandbox] network: none"
+fi
+
 # ---- 2. Everything the run needs must be mounted
 [ -f /src/eval/isaac_eval/scripts/evaluate.py ] || stop install 4 "isaac-eval is not mounted at /src/eval"
 [ -f /config/eval.yaml ] || stop install 4 "the eval config is not mounted at /config/eval.yaml"
