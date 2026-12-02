@@ -47,9 +47,13 @@ admin page lists them under Sandbox egress, Requested hosts (Allow, Ignore or Di
 
 ## 4. Validators
 
-1. Release unidroid-subnet. Operators set `UNIDROID_SANDBOX_EGRESS_PROXY_IMAGE=ghcr.io/unidroid-ai/egress-proxy@sha256:<digest>`
-   and restart. `UNIDROID_SANDBOX_EGRESS_UPLINK` stays `bridge` unless the host's default bridge has no internet.
-2. A validator that does not set the image keeps working exactly as before (offline).
+1. Release unidroid-subnet. Operators update and restart; they set nothing in `.env`. The proxy image comes from the
+   platform, so the whole subnet switches together. `UNIDROID_SANDBOX_EGRESS_UPLINK` stays `bridge` unless the host's
+   default bridge has no internet.
+2. On the admin page, Validator settings, Sandbox egress proxy image, paste `ghcr.io/unidroid-ai/egress-proxy@sha256:<digest>`
+   (the digest from step 3.1) and save. `GET /v1/validator/egress` now carries `proxy_image`, and validators that run
+   the new release start using it on their next job. Until it is set, validators stay offline as before.
+3. To change the proxy later, publish a new image and save its digest there. Validators have no setting for it.
 
 ## 5. Verify
 
@@ -61,5 +65,4 @@ if the run does not need it, for example telemetry).
 
 ## Rollback
 
-Unset `UNIDROID_SANDBOX_EGRESS_PROXY_IMAGE` and restart the validator, or pause every host on the admin page. Either gives
-`--network none` again, and no job is affected.
+Clear the proxy image on the admin page (Validator settings), or pause every host (Sandbox egress). Either gives `--network none` again on every validator, with nothing to change on them, and no job is affected.

@@ -99,8 +99,8 @@ sandbox  --(private --internal network: no gateway, no DNS)-->  egress proxy  --
   validator reads the same list from `GET /v1/validator/egress`. Entries are exact host names; shared hosts such as
   `cloudfront.net` or `amazonaws.com`, IP addresses and ports are refused when they are added.
 - The proxy is [`egress-proxy/`](egress-proxy): Squid, built and published by `publish-egress-proxy.yml` as
-  `ghcr.io/unidroid-ai/egress-proxy@sha256:<digest>`. A validator pins it with `sandbox.egress_proxy_image`
-  (`UNIDROID_SANDBOX_EGRESS_PROXY_IMAGE`). It tunnels `CONNECT` on port 443 to listed hosts and forwards plain-HTTP
+  `ghcr.io/unidroid-ai/egress-proxy@sha256:<digest>`. The platform names the digest to run (`proxy_image` in
+  `GET /v1/validator/egress`), so validators have no setting for it and cannot drift apart. It tunnels `CONNECT` on port 443 to listed hosts and forwards plain-HTTP
   `GET`/`HEAD` on port 80 to them (some CDNs still publish `http://` asset URLs, so the sandbox image needs no change
   for them), and refuses everything else: other methods (no request bodies over plain HTTP), other ports, IP literals
   and any host that resolves to a private address.
@@ -110,7 +110,8 @@ sandbox  --(private --internal network: no gateway, no DNS)-->  egress proxy  --
   something, the validator defers the job instead of failing the miner. It also reports the refused hosts to the
   platform, where an admin sees them under Sandbox egress, Requested hosts, and can Allow or Ignore each one (an
   ignored host stays refused but never defers a job, which suits optional telemetry).
-- An empty list, an unreadable list or no `sandbox.egress_proxy_image` means `--network none`, as before. A validator
+- An empty list, an unreadable list, or no proxy image (the platform names none) means
+  `--network none`, as before. A validator
   that sets `sandbox.network` to a network of its own keeps full control and the proxy is not used.
 - The tunnel is not inspected: the proxy checks the host named in `CONNECT`, not the SNI inside the TLS stream. Plain
   HTTP is cleartext, so a listed host is trusted for both. List only hosts you trust.

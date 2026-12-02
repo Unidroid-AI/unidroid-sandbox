@@ -1,5 +1,6 @@
 # Build the egress proxy image and push it to ghcr.io/unidroid-ai/egress-proxy.
-# Validators pin the digest this prints as sandbox.egress_proxy_image. They do not build the Dockerfile.
+# Save the digest this prints on the admin page (Validator settings, Sandbox egress proxy image); the platform serves
+# it to every validator. Validators do not build the Dockerfile.
 #
 # Start it by hand, or push a tag such as egress-proxy-v1.0.0.
 
@@ -30,5 +31,5 @@ jobs:
           docker push "${image}:latest"
           docker push "${image}:${GITHUB_SHA}"
           digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${image}:latest")
-          echo "Put this in the validator config as sandbox.egress_proxy_image (UNIDROID_SANDBOX_EGRESS_PROXY_IMAGE):"
+          echo "Save this on the admin page, Validator settings, Sandbox egress proxy image (validators get it from there):"
           echo "${image}@${digest}"

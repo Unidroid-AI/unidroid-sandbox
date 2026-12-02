@@ -6,7 +6,8 @@
 #
 # Build from this directory (CI does this; validators pull the published digest):
 #   docker build -t ghcr.io/unidroid-ai/egress-proxy:latest .
-# Validators pin it as sandbox.egress_proxy_image: ghcr.io/unidroid-ai/egress-proxy@sha256:<digest>
+# The platform serves the digest to validators (an admin saves it on the Validator settings page):
+# ghcr.io/unidroid-ai/egress-proxy@sha256:<digest>
 
 ARG BASE_IMAGE=debian:12-slim
 FROM ${BASE_IMAGE}
