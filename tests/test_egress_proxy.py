@@ -73,6 +73,15 @@ def test_it_is_not_a_cache_and_exposes_no_management_port():
     assert "cache_peer" not in CONF and "ssl_bump" not in CONF
 
 
+def test_the_healthcheck_probe_is_kept_out_of_the_access_log_but_not_out_of_the_rules():
+    assert "acl health_probe src 127.0.0.1/32 ::1/128" in CONF
+    log = next(line for line in CONF.splitlines() if line.startswith("access_log"))
+    assert log.endswith("unidroid !health_probe")
+    # The ACL is only for logging: it must never appear in an http_access rule (that would let loopback through).
+    assert all("health_probe" not in rule for rule in rules(CONF, "http_access"))
+    assert CONF.index("acl health_probe") < CONF.index("access_log")  # Squid reads the file top to bottom
+
+
 def test_the_image_ships_the_strict_config_and_never_the_learn_config():
     dockerfile = (PROXY / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY squid.conf /etc/squid/squid.conf" in dockerfile
