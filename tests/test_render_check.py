@@ -54,3 +54,14 @@ def test_a_picture_with_a_missing_object_a_dark_frame_or_swapped_colors_is_refus
     without_box = reference.copy()
     without_box[red > 60] = np.median(reference.reshape(-1, 3), axis=0)
     assert (red > 60).any() and render_check.difference_problem(without_box, reference)
+
+
+def test_the_image_carries_the_files_that_lead_vulkan_and_egl_to_the_driver():
+    folder = Path(__file__).resolve().parents[1] / "sandboxes" / "isaaclab" / "3.1-newton"
+    dockerfile = (folder / "Dockerfile").read_text(encoding="utf-8")
+    for name, target, library in (
+        ("nvidia_vulkan_icd.json", "/etc/vulkan/icd.d/nvidia_icd.json", "libGLX_nvidia.so.0"),
+        ("nvidia_egl_vendor.json", "/usr/share/glvnd/egl_vendor.d/10_nvidia.json", "libEGL_nvidia.so.0"),
+    ):
+        assert f"COPY {name} {target}\n" in dockerfile
+        assert json.loads((folder / name).read_text(encoding="utf-8"))["ICD"]["library_path"] == library

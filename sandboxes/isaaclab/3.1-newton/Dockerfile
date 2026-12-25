@@ -129,6 +129,9 @@ RUN apt-get update \
 COPY --from=builder /opt/isaaclab-venv /opt/isaaclab-venv
 COPY --from=builder /isaac-lab /isaac-lab
 COPY --from=builder /opt/unidroid/packages.lock /opt/unidroid/packages.lock
+# Docker's --gpus mounts the driver's libraries, but not these files. Without them Vulkan finds no driver.
+COPY nvidia_vulkan_icd.json /etc/vulkan/icd.d/nvidia_icd.json
+COPY nvidia_egl_vendor.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
 COPY render_check.py render_reference.json /opt/unidroid/
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
 
