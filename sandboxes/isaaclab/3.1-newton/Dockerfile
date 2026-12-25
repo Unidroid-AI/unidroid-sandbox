@@ -71,7 +71,9 @@ RUN git init --quiet /isaac-lab \
 RUN test -n "${BRAIN_COMM_COMMIT}" && test -n "${BRAIN_COMM_PROTOCOL}" \
         || (echo "build with --build-arg BRAIN_COMM_COMMIT=<commit> --build-arg BRAIN_COMM_PROTOCOL=<PROTOCOL_VERSION> (see versions.lock)" >&2; exit 1) \
     && test -n "${EVAL_REPO_COMMIT}" || (echo "set EVAL_REPO_COMMIT in versions.lock" >&2; exit 1)
-RUN mkdir -p /opt/unidroid \
+# UV_PYTHON names the environment here; the system Python set above would win over VIRTUAL_ENV.
+RUN export UV_PYTHON="${VIRTUAL_ENV}/bin/python" \
+    && mkdir -p /opt/unidroid \
     && uv pip freeze --exclude-editable | grep -E '^[A-Za-z0-9._-]+==' > /tmp/locked.txt \
     && uv pip install -c /tmp/locked.txt hatchling setuptools wheel \
         "git+${BRAIN_COMM_REPO_URL}@${BRAIN_COMM_COMMIT}" "git+${EVAL_REPO_URL}@${EVAL_REPO_COMMIT}" \
