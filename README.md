@@ -27,6 +27,7 @@ version needs no validator change. A tag is not a pin. The validator checks the 
 
 ```
 ghcr.io/unidroid-ai/sandbox-isaaclab@sha256:<digest of sandboxes/isaaclab/6.1-3.0>
+ghcr.io/unidroid-ai/sandbox-isaaclab@sha256:<digest of sandboxes/isaaclab/3.1-newton, with kernels>
 ghcr.io/unidroid-ai/sandbox-mujoco@sha256:<digest of sandboxes/mujoco/4.0.0>
 ```
 
@@ -42,6 +43,7 @@ sandboxes/<engine>/<version>/
 | Directory | Image |
 |---|---|
 | `sandboxes/isaaclab/6.1-3.0` | `ghcr.io/unidroid-ai/sandbox-isaaclab` |
+| `sandboxes/isaaclab/3.1-newton` | `ghcr.io/unidroid-ai/sandbox-isaaclab` (Newton and OVRTX, no Isaac Sim) |
 | `sandboxes/mujoco/4.0.0` | `ghcr.io/unidroid-ai/sandbox-mujoco` |
 
 A new version or engine is a new directory with the same three files. The publish workflow finds it; the image name is
@@ -84,6 +86,20 @@ The egress proxy is published by `.github/workflows/publish-egress-proxy.yml` (b
 ```
 ghcr.io/unidroid-ai/sandbox-isaaclab@sha256:<64 hex chars>
 ```
+
+### Isaac Lab 3.1: add the compiled kernels
+
+`isaaclab/3.1-newton` needs no NGC login and no network at run time. Its physics kernels are compiled on the GPU at
+first use, about five minutes in every new container. One more step, on any machine with an RTX GPU, adds them to the
+published image for the RTX 30, 40 and 50 generations:
+
+```bash
+sandboxes/isaaclab/3.1-newton/kernels/add_kernels.sh <published image@digest> <task checkout> <benchmark folder> \
+  ghcr.io/unidroid-ai/sandbox-isaaclab:3.1-newton-kernels
+```
+
+Push the result and use its digest as `sandbox_image`. Use the task commit that the challenge pins. A kernel is only
+used when the hash of its source matches, so another commit costs time but cannot change a result.
 
 ## Network: none, or HTTPS (and read-only HTTP) to listed hosts through the egress proxy
 
