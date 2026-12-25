@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""The sandbox entrypoint's control flow, run for real with stubs for nvidia-smi, Isaac Lab and the evaluation.
+"""The Isaac Lab entrypoints' control flow, run for real with stubs for nvidia-smi, Isaac Lab and the evaluation.
 
 It cannot run Isaac here; what it must get right is what it reports: ``sandbox_status.json`` and an exit code the
 validator maps to Deferred (this host cannot run the sandbox) or failed (the evaluation produced nothing).
@@ -17,12 +17,17 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "sandboxes" / "isaaclab" / "6.1-3.0" / "entrypoint.sh"
+SANDBOXES = Path(__file__).resolve().parents[1] / "sandboxes" / "isaaclab"
+VERSIONS = ("6.1-3.0", "3.1-newton")
 BENCHMARK_ID = "franka-tabletop-v13"
 
 FAKE_ISAACLAB = """#!/bin/bash
 # stands in for isaaclab.sh: `-p -m pip install ...`, `-p -c "import brain_comm"`, `-p -c <bootstrap> evaluate.py ...`
-shift  # -p
+[ "$1" = "-p" ] && shift
+if [[ "$1" == *render_check.py ]]; then
+    echo "render check" >> "${FAKE_LOG}"
+    exit "${FAKE_RENDER_EXIT:-0}"
+fi
 if [ "$1" = "-m" ]; then
     [ -n "${FAKE_PIP_FAIL:-}" ] && exit 1
     echo "pip $*" >> "${FAKE_LOG}"
@@ -77,8 +82,9 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="no working bash")
 class Sandbox:
     """The container's fixed paths, redirected into a temp directory."""
 
-    def __init__(self, tmp_path):
-        self.root = tmp_path
+    def __init__(self, tmp_path, version):
+        self.root, self.version = tmp_path, version
+        self.source = SANDBOXES / version / "entrypoint.sh"
         p = tmp_path.as_posix()
         for sub in ("out", "src/eval/isaac_eval/scripts", "src/task", "config", "build", "bin",
                     "isaac-lab", f"benchmark/{BENCHMARK_ID}"):
@@ -88,12 +94,12 @@ class Sandbox:
         (tmp_path / f"benchmark/{BENCHMARK_ID}/manifest.yaml").write_text("id: x\n")
         self.write_executable(tmp_path / "isaac-lab/isaaclab.sh", FAKE_ISAACLAB)
         self.write_executable(tmp_path / "bin/nvidia-smi", FAKE_NVIDIA_SMI)
-        text = SCRIPT.read_text(encoding="utf-8")
+        text = self.source.read_text(encoding="utf-8")
         for fixed in ("/src/", "/config/", "/benchmark/"):
             text = text.replace(fixed, f"{p}{fixed}")
         text = text.replace("OUT=/out", f"OUT={p}/out").replace("BUILD=/opt/unidroid/build", f"BUILD={p}/build")
         text = text.replace("-d /src/", f"-d {p}/src/")
-        assert "/opt/unidroid" not in text.replace("/opt/unidroid/build", "")
+        assert "/opt/unidroid" not in text.replace("/opt/unidroid/build", "").replace("/opt/unidroid/render_check.py", "")
         self.script = tmp_path / "entrypoint.sh"
         self.write_executable(self.script, text)
         self.log = tmp_path / "calls.log"
@@ -106,6 +112,7 @@ class Sandbox:
 
     def run(self, **env):
         base = {**os.environ, "ISAACLAB_PATH": (self.root / "isaac-lab").as_posix(),
+                "UNIDROID_PYTHON": (self.root / "isaac-lab/isaaclab.sh").as_posix(),
                 "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": self.log.as_posix(),
                 "UNIDROID_BENCHMARK_ID": BENCHMARK_ID, "UNIDROID_EVAL_TIMEOUT": "60"}
         base.update(env)
@@ -123,9 +130,9 @@ class Sandbox:
         return json.loads(path.read_text()) if path.exists() else None
 
 
-@pytest.fixture
-def box(tmp_path):
-    return Sandbox(tmp_path)
+@pytest.fixture(params=VERSIONS)
+def box(tmp_path, request):
+    return Sandbox(tmp_path, request.param)
 
 
 def test_a_good_run_writes_the_result_and_exits_zero(box):
@@ -164,7 +171,7 @@ def test_only_the_task_package_is_installed_at_start_offline_without_dependencie
 def test_brain_comm_belongs_to_the_image_so_nothing_for_it_is_mounted(box):
     assert not (box.root / "src/brain-comm").exists()
     assert box.run().returncode == 0
-    assert "/src/brain-comm" not in SCRIPT.read_text(encoding="utf-8")
+    assert "/src/brain-comm" not in box.source.read_text(encoding="utf-8")
 
 
 def test_a_valid_result_counts_even_if_isaac_exits_badly(box):
@@ -248,3 +255,10 @@ def test_pre_episode_config_exit_5_is_reported_as_stage_config(box):
     assert done.returncode == 5 and box.result is None
     assert box.status() == {"stage": "config", "code": 5, "exit_code": 5}
 
+
+
+def test_a_wrong_picture_is_reported_as_the_hosts_problem_before_the_evaluation(tmp_path):
+    box = Sandbox(tmp_path, "3.1-newton")
+    done = box.run(FAKE_RENDER_EXIT="1")
+    assert done.returncode == 3 and box.status()["stage"] == "gpu" and box.result is None
+    assert "eval" not in box.log.read_text()
