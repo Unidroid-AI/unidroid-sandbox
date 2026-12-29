@@ -1,0 +1,25 @@
+# Frozen inputs of ghcr.io/unidroid-ai/sandbox-isaaclab at this version.
+#
+# Isaac Lab 3.1 with Newton (MJWarp) physics and OVRTX rendering. It has no Isaac Sim, so the build needs no login to
+# nvcr.io. Isaac Lab's own uv.lock fixes the version of every Python package, including newton, mujoco-warp,
+# warp-lang, ovrtx and torch.
+#
+# Validators do not build this image. They pull sandbox-isaaclab@sha256:<digest> of a release built from this
+# directory. Change a pin here, publish, then put the new digest in the challenge's sandbox_image. Scores depend on
+# the simulator and the renderer, so another Isaac Lab, Newton or OVRTX is a new directory and a new benchmark.
+
+# ubuntu:24.04 of 2026-12-20 and uv 0.12.9.
+BASE_IMAGE=ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+UV_IMAGE=ghcr.io/astral-sh/uv:0.12.9@sha256:8b940d3a9d65bed080436972241af2e21c84b5e8c9193f7014ed71479ee795ff
+# Tag v3.1.0.
+ISAACLAB_REPO=https://github.com/isaac-sim/IsaacLab.git
+ISAACLAB_COMMIT=ea68a5be7af4e4bc6d8f9d8d24f51c2a189af278
+# brain-comm is installed in the image. Its protocol must equal the one in the brain images the challenge uses;
+# the publish workflow resolves this tag (or a full commit SHA) to a commit, reads PROTOCOL_VERSION there and
+# records both as image labels. Use the same ref as brain-images/brain-comm.lock.
+BRAIN_COMM_REPO_URL=https://github.com/Unidroid-AI/brain-comm.git
+BRAIN_COMM_REF=v1.0.0
+# Commit whose dependencies are installed into the image. The package itself is removed; the validator mounts the
+# challenge's pinned checkout at run time.
+EVAL_REPO_URL=https://github.com/Unidroid-AI/isaac-eval.git
+EVAL_REPO_COMMIT=470f5c9a848868abb2cc1c5ba1755b16dc487d25
